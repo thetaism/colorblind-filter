@@ -35,5 +35,6 @@ ctest --test-dir build -C Release --output-on-failure
 
 ## Notes
 
+- **KDE Plasma 6 version:** See [kde-plasma6/README.md](kde-plasma6/README.md) for the native KWin Wayland/X11 effect plugin and System Settings module sharing the exact same math engine.
 - Turn off Windows 10's built-in **Settings → Ease of Access → Color filters** so it doesn't fight with this app over the same DWM color transform.
 - Exit from the tray menu (**Exit**) to cleanly restore unmodified screen colors.
