@@ -1,0 +1,26 @@
+# Build outputs
+build/
+out/
+bin/
+obj/
+*.exe
+*.obj
+*.o
+*.res
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.a
+
+# IDE / editor files
+.vs/
+.vscode/
+.idea/
+CMakeUserPresets.json
+*.vcxproj*
+*.sln
+
+# macOS / OS junk
+.DS_Store
+Thumbs.db
