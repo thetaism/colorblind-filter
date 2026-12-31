@@ -41,6 +41,7 @@ private:
     void clearWindows();
 
     bool m_enabled = true;
+    bool m_applyInSrgb = false;
     cb::FilterMode m_mode = cb::FilterMode::Standard;
     cb::FilterType m_type = cb::FilterType::Tritanopia;
     int m_intensity = cb::kDefaultIntensity;

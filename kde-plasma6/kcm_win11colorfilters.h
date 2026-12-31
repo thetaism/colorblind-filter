@@ -36,6 +36,7 @@ private:
     void updateReadoutsAndPreview();
 
     QCheckBox *m_chkEnabled = nullptr;
+    QCheckBox *m_chkSrgb = nullptr;
     QComboBox *m_comboMode = nullptr;
     QButtonGroup *m_typeGroup = nullptr;
     QRadioButton *m_radDeut = nullptr;

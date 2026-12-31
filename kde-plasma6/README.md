@@ -12,6 +12,7 @@ Targets the latest **KDE Plasma 6** releases (`v6.8.x` stable using `GLShader`, 
   - **GNOME: High Contrast (G-dH)**
   - **GNOME: Simulation (G-dH)**
 - **Intensity** and **Color Boost** sliders (`0%–100%`) with a live 10-swatch preview strip and Reset button inside System Settings
+- **Color space toggle:** Default **linear light** preserves HDR headroom; check **Apply in gamma-encoded sRGB space** (and set Color Boost to `0%`) for exact visual parity with `G-dH/gnome-colorblind-filters`
 - **HDR & color-management aware** GLSL shader (`colormanagement.glsl` + `saturation.glsl`, scale-invariant linear 3×3 matrix)
 - **Global shortcut:** `Meta + Ctrl + C` toggles the filter on/off live (customizable in **System Settings → Keyboard → Shortcuts → KWin**)
 - Saves settings in `~/.config/kwinrc` under `[Effect-win11colorfilters]`

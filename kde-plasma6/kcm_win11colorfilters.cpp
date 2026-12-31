@@ -165,6 +165,11 @@ Win11ColorFiltersConfig::Win11ColorFiltersConfig(QObject *parent, const KPluginM
 
     groupLayout->addLayout(sliderForm);
 
+    m_chkSrgb = new QCheckBox(
+        i18n("Apply in gamma-encoded sRGB space (matches GNOME extension; clamps HDR above SDR white)"),
+        group);
+    groupLayout->addWidget(m_chkSrgb);
+
     auto *previewRow = new QHBoxLayout();
     previewRow->addWidget(new QLabel(i18n("Preview:"), group));
     m_preview = new ColorSwatchPreview(group);
@@ -177,6 +182,7 @@ Win11ColorFiltersConfig::Win11ColorFiltersConfig(QObject *parent, const KPluginM
     rootLayout->addStretch(1);
 
     connect(m_chkEnabled, &QCheckBox::toggled, this, &Win11ColorFiltersConfig::onSettingChanged);
+    connect(m_chkSrgb, &QCheckBox::toggled, this, &Win11ColorFiltersConfig::onSettingChanged);
     connect(m_comboMode, qOverload<int>(&QComboBox::currentIndexChanged), this, &Win11ColorFiltersConfig::onSettingChanged);
     connect(m_typeGroup, &QButtonGroup::idToggled, this, [this](int, bool checked) {
         if (checked) {
@@ -195,18 +201,21 @@ void Win11ColorFiltersConfig::load()
     const KConfigGroup group = config->group(QString::fromLatin1(kConfigGroup));
 
     const bool enabled = group.readEntry(QStringLiteral("Enabled"), true);
+    const bool applyInSrgb = group.readEntry(QStringLiteral("ApplyInSrgb"), false);
     const int modeVal = group.readEntry(QStringLiteral("FilterMode"), static_cast<int>(cb::FilterMode::Standard));
     const int typeVal = group.readEntry(QStringLiteral("FilterType"), static_cast<int>(cb::FilterType::Tritanopia));
     const int intensity = cb::ClampPercent(group.readEntry(QStringLiteral("Intensity"), cb::kDefaultIntensity));
     const int colorBoost = cb::ClampPercent(group.readEntry(QStringLiteral("ColorBoost"), cb::kDefaultColorBoost));
 
     m_chkEnabled->blockSignals(true);
+    m_chkSrgb->blockSignals(true);
     m_comboMode->blockSignals(true);
     m_typeGroup->blockSignals(true);
     m_sliderIntensity->blockSignals(true);
     m_sliderBoost->blockSignals(true);
 
     m_chkEnabled->setChecked(enabled);
+    m_chkSrgb->setChecked(applyInSrgb);
     m_comboMode->setCurrentIndex((modeVal >= 0 && modeVal <= 3) ? modeVal : 0);
     if (auto *btn = m_typeGroup->button((typeVal >= 0 && typeVal <= 2) ? typeVal : 2)) {
         btn->setChecked(true);
@@ -215,6 +224,7 @@ void Win11ColorFiltersConfig::load()
     m_sliderBoost->setValue(colorBoost);
 
     m_chkEnabled->blockSignals(false);
+    m_chkSrgb->blockSignals(false);
     m_comboMode->blockSignals(false);
     m_typeGroup->blockSignals(false);
     m_sliderIntensity->blockSignals(false);
@@ -230,6 +240,7 @@ void Win11ColorFiltersConfig::save()
     KConfigGroup group = config->group(QString::fromLatin1(kConfigGroup));
 
     group.writeEntry(QStringLiteral("Enabled"), m_chkEnabled->isChecked());
+    group.writeEntry(QStringLiteral("ApplyInSrgb"), m_chkSrgb->isChecked());
     group.writeEntry(QStringLiteral("FilterMode"), m_comboMode->currentIndex());
     group.writeEntry(QStringLiteral("FilterType"), m_typeGroup->checkedId());
     group.writeEntry(QStringLiteral("Intensity"), m_sliderIntensity->value());
@@ -250,6 +261,7 @@ void Win11ColorFiltersConfig::save()
 void Win11ColorFiltersConfig::defaults()
 {
     m_chkEnabled->setChecked(true);
+    m_chkSrgb->setChecked(false);
     m_comboMode->setCurrentIndex(static_cast<int>(cb::FilterMode::Standard));
     m_radTrit->setChecked(true);
     m_sliderIntensity->setValue(cb::kDefaultIntensity);

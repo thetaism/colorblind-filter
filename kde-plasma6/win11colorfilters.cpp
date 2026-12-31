@@ -75,6 +75,7 @@ void Win11ColorFiltersEffect::readConfig()
     const KConfigGroup group = config->group(QString::fromLatin1(kConfigGroup));
 
     m_enabled = group.readEntry(QStringLiteral("Enabled"), true);
+    m_applyInSrgb = group.readEntry(QStringLiteral("ApplyInSrgb"), false);
     const int modeVal = group.readEntry(QStringLiteral("FilterMode"), static_cast<int>(cb::FilterMode::Standard));
     m_mode = (modeVal >= 0 && modeVal <= 3) ? static_cast<cb::FilterMode>(modeVal) : cb::FilterMode::Standard;
 
@@ -120,6 +121,7 @@ void Win11ColorFiltersEffect::reloadEffect()
     m_shader = {};
     m_shader.m_traits = ShaderTrait::MapTexture;
     m_shader.m_path = QString::fromLatin1(kShaderPath);
+    m_shader.m_floatUniforms[QByteArrayLiteral("applyInSrgb")] = m_applyInSrgb ? 1.0f : 0.0f;
     m_shader.m_matrix3x3Uniforms[QByteArrayLiteral("colorMatrix")] = qMat;
 #else
     m_shader = ShaderManager::instance()->generateShaderFromFile(
@@ -129,6 +131,7 @@ void Win11ColorFiltersEffect::reloadEffect()
         return;
     }
     ShaderBinder binder{m_shader.get()};
+    m_shader->setUniform("applyInSrgb", m_applyInSrgb ? 1.0f : 0.0f);
     m_shader->setUniform("colorMatrix", qMat);
 #endif
 
@@ -189,6 +192,7 @@ void Win11ColorFiltersEffect::reconfigure(ReconfigureFlags flags)
     }
 
     const bool oldEnabled = m_enabled;
+    const bool oldApplyInSrgb = m_applyInSrgb;
     const cb::FilterMode oldMode = m_mode;
     const cb::FilterType oldType = m_type;
     const int oldIntensity = m_intensity;
@@ -196,8 +200,8 @@ void Win11ColorFiltersEffect::reconfigure(ReconfigureFlags flags)
 
     readConfig();
 
-    if (oldEnabled == m_enabled && oldMode == m_mode && oldType == m_type &&
-        oldIntensity == m_intensity && oldBoost == m_colorBoost) {
+    if (oldEnabled == m_enabled && oldApplyInSrgb == m_applyInSrgb && oldMode == m_mode &&
+        oldType == m_type && oldIntensity == m_intensity && oldBoost == m_colorBoost) {
         return;
     }
 
