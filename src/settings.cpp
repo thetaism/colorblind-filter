@@ -50,6 +50,10 @@ FilterSettings LoadSettings() {
     HKEY hKey = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kSettingsKey, 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
         s.enabled        = ReadDword(hKey, L"Enabled", s.enabled ? 1 : 0) != 0;
+        const DWORD fm   = ReadDword(hKey, L"FilterMode", static_cast<DWORD>(s.filterMode));
+        if (fm <= 3) {
+            s.filterMode = static_cast<FilterMode>(fm);
+        }
         const DWORD ft   = ReadDword(hKey, L"FilterType", static_cast<DWORD>(s.filterType));
         if (ft <= 2) {
             s.filterType = static_cast<FilterType>(ft);
@@ -77,6 +81,7 @@ bool SaveSettings(const FilterSettings& s) {
     }
 
     WriteDword(hKey, L"Enabled",        s.enabled ? 1 : 0);
+    WriteDword(hKey, L"FilterMode",     static_cast<DWORD>(s.filterMode));
     WriteDword(hKey, L"FilterType",     static_cast<DWORD>(s.filterType));
     WriteDword(hKey, L"Intensity",      static_cast<DWORD>(ClampPercent(s.intensity)));
     WriteDword(hKey, L"ColorBoost",     static_cast<DWORD>(ClampPercent(s.colorBoost)));

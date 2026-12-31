@@ -7,6 +7,9 @@ It's a small native Win32 C++ utility that uses Windows' built-in Magnification 
 ## Features
 
 - **Deuteranopia**, **Protanopia**, and **Tritanopia** filters
+- **Four filter modes**:
+  - **Standard (Daltonize)** — LMS-based daltonization with Intensity and Color Boost sliders
+  - **GNOME: Correction (G-dH)**, **High Contrast**, and **Simulation** — exact ports of the shaders from [G-dH/gnome-colorblind-filters](https://github.com/G-dH/gnome-colorblind-filters) (with Intensity mapped directly to `STRENGTH` and Color Boost = 0% matching the extension bit-for-bit)
 - **Intensity** and **Color Boost** sliders (0%–100%)
 - **System tray icon** and global toggle shortcut (`Win + Ctrl + C`, with `Ctrl + Alt + C` and `Win + Alt + C` fallbacks)
 - **Live color preview** strip inside the window

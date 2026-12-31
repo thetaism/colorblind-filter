@@ -10,6 +10,13 @@ enum class FilterType : int {
     Tritanopia   = 2, // Blue-yellow (S-cone)
 };
 
+enum class FilterMode : int {
+    Standard          = 0, // Fixed LMS-based Daltonization (non-crushing)
+    GnomeCorrection   = 1, // Exact G-dH/gnome-colorblind-filters Correction (modes 0, 2, 4)
+    GnomeHighContrast = 2, // Exact G-dH/gnome-colorblind-filters High Contrast (modes 1, 3, 4)
+    GnomeSimulation   = 3, // Exact G-dH/gnome-colorblind-filters Simulation (modes 5, 6, 7)
+};
+
 enum class HotkeyChoice : int {
     WinCtrlC  = 0, // Matches Windows 11 built-in shortcut
     CtrlAltC  = 1, // Safe fallback if Windows 10 reserves Win+Ctrl+C
@@ -18,6 +25,7 @@ enum class HotkeyChoice : int {
 
 struct FilterSettings {
     bool enabled            = false;
+    FilterMode filterMode   = FilterMode::Standard;
     FilterType filterType   = FilterType::Deuteranopia;
     int intensity           = 100; // 0..100
     int colorBoost          = 50;  // 0..100
@@ -52,17 +60,22 @@ ColorMatrix5x5 IdentityMatrix5x5();
 // Returns Machado et al. (2009) severity-1.0 dichromacy simulation matrix (column-vector form).
 Mat3 SimulationMatrix3x3(FilterType type);
 
+// Returns LMS-based dichromacy simulation matrix matching G-dH/gnome-colorblind-filters.
+Mat3 LmsSimulationMatrix3x3(FilterType type, bool normalizeRows = false);
+
 // Returns base daltonization correction matrix D = I + R * (I - S) (column-vector form).
-Mat3 DaltonizationMatrix3x3(FilterType type);
+Mat3 DaltonizationMatrix3x3(FilterType type, FilterMode mode = FilterMode::Standard);
 
 // Computes composed 3x3 transform (column-vector form) for the given type, intensity (0..100),
-// and colorBoost (0..100).
+// colorBoost (0..100), and filter mode.
 // - Intensity=0, ColorBoost=0 yields exact Identity.
-// - Neutral grays (r=g=b) are preserved for all combinations.
-Mat3 ComputeFilterMatrix3x3(FilterType type, int intensity, int colorBoost);
+// - Standard mode preserves neutral grays (r=g=b) exactly.
+Mat3 ComputeFilterMatrix3x3(FilterType type, int intensity, int colorBoost,
+                            FilterMode mode = FilterMode::Standard);
 
 // Computes the final MAGCOLOREFFECT-compatible 5x5 row-vector matrix (transposed from 3x3).
-ColorMatrix5x5 ComputeFilterMatrix5x5(FilterType type, int intensity, int colorBoost);
+ColorMatrix5x5 ComputeFilterMatrix5x5(FilterType type, int intensity, int colorBoost,
+                                      FilterMode mode = FilterMode::Standard);
 
 // Helper to apply a row-vector 5x5 matrix to an RGB color (useful for tests/previews).
 void ApplyMatrix5x5(const ColorMatrix5x5& mat, float r, float g, float b,
@@ -74,6 +87,7 @@ void ApplyMatrix3x3(const Mat3& mat, float r, float g, float b,
 
 // Human-readable names (UTF-8).
 const char* FilterTypeName(FilterType type);
+const char* FilterModeName(FilterMode mode);
 const char* HotkeyDisplayName(HotkeyChoice choice);
 
 } // namespace cb

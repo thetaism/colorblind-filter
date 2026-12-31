@@ -37,6 +37,7 @@ constexpr int  kHotkeyId               = 1001;
 enum ControlId : int {
     ID_CHK_ENABLE           = 101,
     ID_LBL_ENABLE           = 102,
+    ID_COMBO_MODE           = 109,
     ID_RAD_DEUT             = 110,
     ID_LBL_DEUT             = 111,
     ID_RAD_PROT             = 112,
@@ -68,6 +69,10 @@ enum TrayMenuId : UINT {
     IDM_TRAY_DEUT           = 201,
     IDM_TRAY_PROT           = 202,
     IDM_TRAY_TRIT           = 203,
+    IDM_TRAY_MODE_STANDARD  = 210,
+    IDM_TRAY_MODE_GNOME_COR = 211,
+    IDM_TRAY_MODE_GNOME_HC  = 212,
+    IDM_TRAY_MODE_GNOME_SIM = 213,
     IDM_TRAY_SETTINGS       = 204,
     IDM_TRAY_EXIT           = 205,
 };
@@ -137,6 +142,7 @@ struct AppState {
 
     // Key child controls
     HWND chkEnable                = nullptr;
+    HWND comboMode                = nullptr;
     HWND radDeut                  = nullptr;
     HWND radProt                  = nullptr;
     HWND radTrit                  = nullptr;
@@ -275,18 +281,26 @@ void UpdateTrayIcon() {
     nid.uCallbackMessage = WM_APP_TRAY;
     nid.hIcon            = g_app.settings.enabled ? g_app.iconActive : g_app.iconInactive;
 
-    const wchar_t* modeName = L"Deuteranopia";
+    const wchar_t* typeName = L"Deuteranopia";
     switch (g_app.settings.filterType) {
-        case cb::FilterType::Deuteranopia: modeName = L"Deuteranopia"; break;
-        case cb::FilterType::Protanopia:   modeName = L"Protanopia"; break;
-        case cb::FilterType::Tritanopia:   modeName = L"Tritanopia"; break;
+        case cb::FilterType::Deuteranopia: typeName = L"Deuteranopia"; break;
+        case cb::FilterType::Protanopia:   typeName = L"Protanopia"; break;
+        case cb::FilterType::Tritanopia:   typeName = L"Tritanopia"; break;
+    }
+
+    const wchar_t* modeTag = L"Std";
+    switch (g_app.settings.filterMode) {
+        case cb::FilterMode::Standard:          modeTag = L"Std"; break;
+        case cb::FilterMode::GnomeCorrection:   modeTag = L"GNOME"; break;
+        case cb::FilterMode::GnomeHighContrast: modeTag = L"GNOME-HC"; break;
+        case cb::FilterMode::GnomeSimulation:   modeTag = L"GNOME-Sim"; break;
     }
 
     if (g_app.settings.enabled) {
-        swprintf_s(nid.szTip, L"Color Filters: ON (%s, I:%d%% B:%d%%)",
-                   modeName, g_app.settings.intensity, g_app.settings.colorBoost);
+        swprintf_s(nid.szTip, L"Color Filters: ON (%s / %s, I:%d%% B:%d%%)",
+                   typeName, modeTag, g_app.settings.intensity, g_app.settings.colorBoost);
     } else {
-        swprintf_s(nid.szTip, L"Color Filters: OFF (%s)", modeName);
+        swprintf_s(nid.szTip, L"Color Filters: OFF (%s / %s)", typeName, modeTag);
     }
 
     if (!g_app.trayAdded) {
@@ -327,7 +341,8 @@ void ApplyCurrentFilter() {
         const auto mat = cb::ComputeFilterMatrix5x5(
             g_app.settings.filterType,
             g_app.settings.intensity,
-            g_app.settings.colorBoost);
+            g_app.settings.colorBoost,
+            g_app.settings.filterMode);
         if (!g_app.mag.ApplyMatrix(mat)) {
             UpdateStatusLabel(g_app.mag.LastError());
         } else {
@@ -415,6 +430,7 @@ void RefreshConflictBanner() {
 void SyncControlsFromState() {
     if (!g_app.hwnd) return;
     SendMessageW(g_app.chkEnable, BM_SETCHECK, g_app.settings.enabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(g_app.comboMode, CB_SETCURSEL, static_cast<WPARAM>(g_app.settings.filterMode), 0);
     SendMessageW(g_app.radDeut, BM_SETCHECK, g_app.settings.filterType == cb::FilterType::Deuteranopia ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(g_app.radProt, BM_SETCHECK, g_app.settings.filterType == cb::FilterType::Protanopia ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(g_app.radTrit, BM_SETCHECK, g_app.settings.filterType == cb::FilterType::Tritanopia ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -452,6 +468,13 @@ void SetFilterType(cb::FilterType type) {
     cb::SaveSettings(g_app.settings);
 }
 
+void SetFilterMode(cb::FilterMode mode) {
+    g_app.settings.filterMode = mode;
+    SyncControlsFromState();
+    ApplyCurrentFilter();
+    cb::SaveSettings(g_app.settings);
+}
+
 void ShowSettingsWindow() {
     if (!g_app.hwnd) return;
     RefreshConflictBanner();
@@ -474,6 +497,20 @@ void ShowTrayContextMenu() {
                 IDM_TRAY_PROT, L"Protanopia (Red-green, red weak)");
     AppendMenuW(menu, MF_STRING | (g_app.settings.filterType == cb::FilterType::Tritanopia ? MF_CHECKED : 0),
                 IDM_TRAY_TRIT, L"Tritanopia (Blue-yellow)");
+
+    HMENU modeMenu = CreatePopupMenu();
+    if (modeMenu) {
+        AppendMenuW(modeMenu, MF_STRING | (g_app.settings.filterMode == cb::FilterMode::Standard ? MF_CHECKED : 0),
+                    IDM_TRAY_MODE_STANDARD, L"Standard (Daltonize)");
+        AppendMenuW(modeMenu, MF_STRING | (g_app.settings.filterMode == cb::FilterMode::GnomeCorrection ? MF_CHECKED : 0),
+                    IDM_TRAY_MODE_GNOME_COR, L"GNOME: Correction (G-dH)");
+        AppendMenuW(modeMenu, MF_STRING | (g_app.settings.filterMode == cb::FilterMode::GnomeHighContrast ? MF_CHECKED : 0),
+                    IDM_TRAY_MODE_GNOME_HC, L"GNOME: High Contrast (G-dH)");
+        AppendMenuW(modeMenu, MF_STRING | (g_app.settings.filterMode == cb::FilterMode::GnomeSimulation ? MF_CHECKED : 0),
+                    IDM_TRAY_MODE_GNOME_SIM, L"GNOME: Simulation (G-dH)");
+        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(modeMenu), L"Filter Mode");
+    }
+
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, IDM_TRAY_SETTINGS, L"Settings...");
     AppendMenuW(menu, MF_STRING, IDM_TRAY_EXIT, L"Exit");
@@ -577,87 +614,99 @@ void CreateControls(HWND hwnd) {
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_BTN_FIX_CONFLICT)), g_app.hInstance, nullptr);
     SendMessageW(g_app.btnFixConflict, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontRegular), TRUE);
 
-    // Filter Type & Sliders Card (Card 2: y=166, h=272)
-    MakeLabel(hwnd, L"Color filter type", 0, padX + 14, 178, 220, 20, g_app.fontSemibold);
+    // Filter Mode, Type & Sliders Card (Card 2: y=166, h=308)
+    MakeLabel(hwnd, L"Filter mode", 0, padX + 14, 180, 90, 20, g_app.fontSemibold);
+    g_app.comboMode = CreateWindowExW(
+        0, L"COMBOBOX", L"",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
+        S(padX + 106), S(176), S(296), S(140),
+        hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_COMBO_MODE)), g_app.hInstance, nullptr);
+    SendMessageW(g_app.comboMode, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontRegular), TRUE);
+    SendMessageW(g_app.comboMode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Standard (Daltonize)"));
+    SendMessageW(g_app.comboMode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"GNOME: Correction (G-dH)"));
+    SendMessageW(g_app.comboMode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"GNOME: High Contrast (G-dH)"));
+    SendMessageW(g_app.comboMode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"GNOME: Simulation (G-dH)"));
+
+    MakeLabel(hwnd, L"Color filter type", 0, padX + 14, 212, 220, 20, g_app.fontSemibold);
 
     g_app.radDeut = CreateWindowExW(
         0, L"BUTTON", L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON,
-        S(padX + 16), S(204), S(20), S(20),
+        S(padX + 16), S(236), S(20), S(20),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_RAD_DEUT)), g_app.hInstance, nullptr);
     MakeLabel(hwnd, L"Deuteranopia  (Red-green, green weak)", ID_LBL_DEUT,
-              padX + 38, 205, 350, 20, g_app.fontRegular, SS_NOTIFY);
+              padX + 38, 237, 350, 20, g_app.fontRegular, SS_NOTIFY);
 
     g_app.radProt = CreateWindowExW(
         0, L"BUTTON", L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTORADIOBUTTON,
-        S(padX + 16), S(228), S(20), S(20),
+        S(padX + 16), S(260), S(20), S(20),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_RAD_PROT)), g_app.hInstance, nullptr);
     MakeLabel(hwnd, L"Protanopia  (Red-green, red weak)", ID_LBL_PROT,
-              padX + 38, 229, 350, 20, g_app.fontRegular, SS_NOTIFY);
+              padX + 38, 261, 350, 20, g_app.fontRegular, SS_NOTIFY);
 
     g_app.radTrit = CreateWindowExW(
         0, L"BUTTON", L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTORADIOBUTTON,
-        S(padX + 16), S(252), S(20), S(20),
+        S(padX + 16), S(284), S(20), S(20),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_RAD_TRIT)), g_app.hInstance, nullptr);
     MakeLabel(hwnd, L"Tritanopia  (Blue-yellow)", ID_LBL_TRIT,
-              padX + 38, 253, 350, 20, g_app.fontRegular, SS_NOTIFY);
+              padX + 38, 285, 350, 20, g_app.fontRegular, SS_NOTIFY);
 
     // Intensity slider
-    MakeLabel(hwnd, L"Intensity", 0, padX + 14, 286, 180, 18, g_app.fontSemibold);
+    MakeLabel(hwnd, L"Intensity", 0, padX + 14, 316, 180, 18, g_app.fontSemibold);
     g_app.lblIntensityVal = MakeLabel(hwnd, L"100%", ID_LBL_INTENSITY_VAL,
-                                      padX + 346, 286, 56, 18, g_app.fontSemibold, SS_RIGHT);
+                                      padX + 346, 316, 56, 18, g_app.fontSemibold, SS_RIGHT);
     g_app.sliderIntensity = CreateWindowExW(
         0, TRACKBAR_CLASSW, L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_AUTOTICKS | TBS_HORZ | TBS_BOTTOM,
-        S(padX + 12), S(306), S(392), S(28),
+        S(padX + 12), S(336), S(392), S(28),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_SLIDER_INTENSITY)), g_app.hInstance, nullptr);
     SendMessageW(g_app.sliderIntensity, TBM_SETRANGE, TRUE, MAKELPARAM(0, 100));
     SendMessageW(g_app.sliderIntensity, TBM_SETTICFREQ, 25, 0);
     SendMessageW(g_app.sliderIntensity, TBM_SETPAGESIZE, 0, 10);
 
     // Color boost slider
-    MakeLabel(hwnd, L"Color boost", 0, padX + 14, 342, 180, 18, g_app.fontSemibold);
+    MakeLabel(hwnd, L"Color boost", 0, padX + 14, 372, 180, 18, g_app.fontSemibold);
     g_app.lblBoostVal = MakeLabel(hwnd, L"50%", ID_LBL_BOOST_VAL,
-                                  padX + 346, 342, 56, 18, g_app.fontSemibold, SS_RIGHT);
+                                  padX + 346, 372, 56, 18, g_app.fontSemibold, SS_RIGHT);
     g_app.sliderBoost = CreateWindowExW(
         0, TRACKBAR_CLASSW, L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_AUTOTICKS | TBS_HORZ | TBS_BOTTOM,
-        S(padX + 12), S(362), S(392), S(28),
+        S(padX + 12), S(392), S(392), S(28),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_SLIDER_BOOST)), g_app.hInstance, nullptr);
     SendMessageW(g_app.sliderBoost, TBM_SETRANGE, TRUE, MAKELPARAM(0, 100));
     SendMessageW(g_app.sliderBoost, TBM_SETTICFREQ, 25, 0);
     SendMessageW(g_app.sliderBoost, TBM_SETPAGESIZE, 0, 10);
 
     // Live color swatch strip + Reset button
-    MakeLabel(hwnd, L"Live color preview", 0, padX + 14, 397, 200, 16, g_app.fontRegular);
+    MakeLabel(hwnd, L"Live color preview", 0, padX + 14, 427, 200, 16, g_app.fontRegular);
     g_app.swatchPreview = CreateWindowExW(
         0, L"STATIC", L"",
         WS_CHILD | WS_VISIBLE | SS_OWNERDRAW,
-        S(padX + 14), S(415), S(296), S(20),
+        S(padX + 14), S(445), S(296), S(20),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_SWATCH_PREVIEW)), g_app.hInstance, nullptr);
 
     g_app.btnReset = CreateWindowExW(
         0, L"BUTTON", L"Reset",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-        S(padX + 322), S(408), S(82), S(28),
+        S(padX + 322), S(438), S(82), S(28),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_BTN_RESET)), g_app.hInstance, nullptr);
     SendMessageW(g_app.btnReset, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontRegular), TRUE);
 
-    // Shortcut & Startup Card (Card 3: y=450, h=132)
+    // Shortcut & Startup Card (Card 3: y=482, h=132)
     g_app.chkHotkey = CreateWindowExW(
         0, L"BUTTON", L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-        S(padX + 14), S(464), S(20), S(20),
+        S(padX + 14), S(496), S(20), S(20),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_CHK_HOTKEY)), g_app.hInstance, nullptr);
     MakeLabel(hwnd, L"Keyboard shortcut:", ID_LBL_HOTKEY,
-              padX + 38, 465, 130, 20, g_app.fontSemibold, SS_NOTIFY);
+              padX + 38, 497, 130, 20, g_app.fontSemibold, SS_NOTIFY);
 
     g_app.comboHotkey = CreateWindowExW(
         0, L"COMBOBOX", L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
-        S(padX + 178), S(462), S(224), S(120),
+        S(padX + 178), S(494), S(224), S(120),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_COMBO_HOTKEY)), g_app.hInstance, nullptr);
     SendMessageW(g_app.comboHotkey, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontRegular), TRUE);
     SendMessageW(g_app.comboHotkey, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Win + Ctrl + C  (Windows 11 default)"));
@@ -666,23 +715,23 @@ void CreateControls(HWND hwnd) {
 
     g_app.lblHotkeyStatus = MakeLabel(
         hwnd, L"", ID_LBL_HOTKEY_STATUS,
-        padX + 38, 490, 368, 30, g_app.fontRegular);
+        padX + 38, 522, 368, 30, g_app.fontRegular);
 
     g_app.chkAutostart = CreateWindowExW(
         0, L"BUTTON", L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-        S(padX + 14), S(524), S(20), S(20),
+        S(padX + 14), S(556), S(20), S(20),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_CHK_AUTOSTART)), g_app.hInstance, nullptr);
     MakeLabel(hwnd, L"Start automatically with Windows (minimized to tray)", ID_LBL_AUTOSTART,
-              padX + 38, 525, 366, 20, g_app.fontRegular, SS_NOTIFY);
+              padX + 38, 557, 366, 20, g_app.fontRegular, SS_NOTIFY);
 
     g_app.chkMinimizeTray = CreateWindowExW(
         0, L"BUTTON", L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-        S(padX + 14), S(550), S(20), S(20),
+        S(padX + 14), S(582), S(20), S(20),
         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_CHK_MINIMIZE_TRAY)), g_app.hInstance, nullptr);
     MakeLabel(hwnd, L"Minimize to system tray when closing window", ID_LBL_MINIMIZE_TRAY,
-              padX + 38, 551, 366, 20, g_app.fontRegular, SS_NOTIFY);
+              padX + 38, 583, 366, 20, g_app.fontRegular, SS_NOTIFY);
 }
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -724,8 +773,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             if (g_app.conflictDetected) {
                 PaintRoundedCard(hdc, padX, 123, cardW, 36, g_app.warnBrush, g_app.theme.warnText);
             }
-            PaintRoundedCard(hdc, padX, 166, cardW, 276, g_app.cardBrush, g_app.theme.border);
-            PaintRoundedCard(hdc, padX, 450, cardW, 132, g_app.cardBrush, g_app.theme.border);
+            PaintRoundedCard(hdc, padX, 166, cardW, 308, g_app.cardBrush, g_app.theme.border);
+            PaintRoundedCard(hdc, padX, 482, cardW, 132, g_app.cardBrush, g_app.theme.border);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -824,6 +873,15 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     g_app.settings.enabled = SendMessageW(g_app.chkEnable, BM_GETCHECK, 0, 0) == BST_CHECKED;
                     ApplyCurrentFilter();
                     cb::SaveSettings(g_app.settings);
+                    return 0;
+
+                case ID_COMBO_MODE:
+                    if (code == CBN_SELCHANGE) {
+                        const int sel = static_cast<int>(SendMessageW(g_app.comboMode, CB_GETCURSEL, 0, 0));
+                        if (sel >= 0 && sel <= 3) {
+                            SetFilterMode(static_cast<cb::FilterMode>(sel));
+                        }
+                    }
                     return 0;
 
                 case ID_LBL_DEUT:
@@ -932,6 +990,18 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     return 0;
                 case IDM_TRAY_TRIT:
                     SetFilterType(cb::FilterType::Tritanopia);
+                    return 0;
+                case IDM_TRAY_MODE_STANDARD:
+                    SetFilterMode(cb::FilterMode::Standard);
+                    return 0;
+                case IDM_TRAY_MODE_GNOME_COR:
+                    SetFilterMode(cb::FilterMode::GnomeCorrection);
+                    return 0;
+                case IDM_TRAY_MODE_GNOME_HC:
+                    SetFilterMode(cb::FilterMode::GnomeHighContrast);
+                    return 0;
+                case IDM_TRAY_MODE_GNOME_SIM:
+                    SetFilterMode(cb::FilterMode::GnomeSimulation);
                     return 0;
                 case IDM_TRAY_SETTINGS:
                     ShowSettingsWindow();
@@ -1085,7 +1155,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     }
 
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT rc{0, 0, S(460), S(602)};
+    RECT rc{0, 0, S(460), S(634)};
     AdjustWindowRectEx(&rc, style, FALSE, 0);
     const int winW = rc.right - rc.left;
     const int winH = rc.bottom - rc.top;
